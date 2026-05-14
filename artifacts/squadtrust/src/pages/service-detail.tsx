@@ -6,6 +6,7 @@ import {
   useCreateJob,
   useInitiatePayment,
   getGetServiceQueryKey,
+  getGetVendorQueryKey,
   getListVendorReviewsQueryKey,
 } from "@workspace/api-client-react";
 import { TrustScore } from "@/components/trust-score";
@@ -30,12 +31,14 @@ export default function ServiceDetailPage() {
     query: { enabled: !!id, queryKey: getGetServiceQueryKey(id) },
   });
 
-  const { data: vendor } = useGetVendor(service?.vendorId ?? 0, {
-    query: { enabled: !!service?.vendorId },
+  const vendorId = service?.vendorId ?? 0;
+
+  const { data: vendor } = useGetVendor(vendorId, {
+    query: { enabled: !!service?.vendorId, queryKey: getGetVendorQueryKey(vendorId) },
   });
 
-  const { data: reviews } = useListVendorReviews(service?.vendorId ?? 0, {
-    query: { enabled: !!service?.vendorId, queryKey: getListVendorReviewsQueryKey(service?.vendorId ?? 0) },
+  const { data: reviews } = useListVendorReviews(vendorId, {
+    query: { enabled: !!service?.vendorId, queryKey: getListVendorReviewsQueryKey(vendorId) },
   });
 
   const createJob = useCreateJob({
@@ -53,13 +56,8 @@ export default function ServiceDetailPage() {
   const initiatePayment = useInitiatePayment({
     mutation: {
       onSuccess: (res) => {
-        toast({
-          title: "Payment link ready",
-          description: "Opening payment page...",
-        });
-        if (res.paymentUrl) {
-          window.open(res.paymentUrl, "_blank");
-        }
+        toast({ title: "Payment link ready", description: "Opening payment page..." });
+        if (res.paymentUrl) window.open(res.paymentUrl, "_blank");
         setLocation("/dashboard/student");
       },
       onError: () => {
@@ -70,7 +68,10 @@ export default function ServiceDetailPage() {
 
   function handleBook() {
     if (!user) { setLocation("/login"); return; }
-    if (user.role === "vendor") { toast({ title: "Vendors cannot book services", variant: "destructive" }); return; }
+    if (user.role === "vendor") {
+      toast({ title: "Vendors cannot book services", variant: "destructive" });
+      return;
+    }
     createJob.mutate({ data: { serviceId: id } });
   }
 
@@ -98,7 +99,6 @@ export default function ServiceDetailPage() {
       </header>
 
       <div className="max-w-3xl mx-auto px-4 py-8">
-        {/* Service Card */}
         <div className="bg-card border border-border rounded-xl p-6 mb-6">
           <div className="flex items-start justify-between mb-4">
             <Badge variant="secondary">{service.category}</Badge>
@@ -123,7 +123,6 @@ export default function ServiceDetailPage() {
           </div>
         </div>
 
-        {/* Vendor info */}
         {vendor && (
           <div
             className="bg-card border border-border rounded-xl p-5 mb-6 cursor-pointer hover:border-primary/50 transition-colors"
@@ -150,7 +149,6 @@ export default function ServiceDetailPage() {
           </div>
         )}
 
-        {/* Reviews */}
         <h2 className="font-semibold mb-3">Reviews ({reviews?.length ?? 0})</h2>
         {reviews && reviews.length > 0 ? (
           <div className="space-y-3">

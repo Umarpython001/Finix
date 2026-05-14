@@ -144,7 +144,7 @@ export default function StudentDashboardPage() {
             <span className="text-muted-foreground">/</span>
             <span className="text-sm font-medium">Student Dashboard</span>
           </div>
-          <Button size="sm" variant="ghost" onClick={() => logout.mutate({})} data-testid="button-logout">
+          <Button size="sm" variant="ghost" onClick={() => logout.mutate()} data-testid="button-logout">
             <LogOut className="w-4 h-4 mr-1" /> Sign out
           </Button>
         </div>

@@ -1,5 +1,12 @@
 import { useRoute, useLocation } from "wouter";
-import { useGetVendor, useListVendorReviews, useListServices } from "@workspace/api-client-react";
+import {
+  useGetVendor,
+  useListVendorReviews,
+  useListServices,
+  getGetVendorQueryKey,
+  getListVendorReviewsQueryKey,
+  getListServicesQueryKey,
+} from "@workspace/api-client-react";
 import { TrustScore } from "@/components/trust-score";
 import { SentimentBadge } from "@/components/sentiment-badge";
 import { Badge } from "@/components/ui/badge";
@@ -11,9 +18,15 @@ export default function VendorProfilePage() {
   const [, params] = useRoute("/vendor/:id");
   const id = parseInt(params?.id ?? "0");
 
-  const { data: vendor, isLoading } = useGetVendor(id, { query: { enabled: !!id } });
-  const { data: reviews } = useListVendorReviews(id, { query: { enabled: !!id } });
-  const { data: services } = useListServices({ query: { enabled: true } });
+  const { data: vendor, isLoading } = useGetVendor(id, {
+    query: { enabled: !!id, queryKey: getGetVendorQueryKey(id) },
+  });
+  const { data: reviews } = useListVendorReviews(id, {
+    query: { enabled: !!id, queryKey: getListVendorReviewsQueryKey(id) },
+  });
+  const { data: services } = useListServices(undefined, {
+    query: { enabled: true, queryKey: getListServicesQueryKey() },
+  });
 
   const vendorServices = services?.filter((s) => s.vendorId === id) ?? [];
 
@@ -40,7 +53,6 @@ export default function VendorProfilePage() {
       </header>
 
       <div className="max-w-3xl mx-auto px-4 py-8">
-        {/* Vendor Header */}
         <div className="bg-card border border-border rounded-xl p-6 mb-6">
           <div className="flex items-start justify-between mb-3">
             <div>
@@ -62,7 +74,6 @@ export default function VendorProfilePage() {
           </div>
         </div>
 
-        {/* Services */}
         <h2 className="font-semibold mb-3">Services ({vendorServices.length})</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8">
           {vendorServices.map((service) => (
@@ -83,7 +94,6 @@ export default function VendorProfilePage() {
           )}
         </div>
 
-        {/* Reviews */}
         <h2 className="font-semibold mb-3">Reviews ({reviews?.length ?? 0})</h2>
         <div className="space-y-3">
           {reviews?.map((review) => (
