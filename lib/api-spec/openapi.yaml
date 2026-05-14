@@ -3,20 +3,36 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: SquadTrust - Campus Service Marketplace API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: users
+    description: User management
+  - name: vendors
+    description: Vendor profiles
+  - name: services
+    description: Service listings
+  - name: jobs
+    description: Job/booking management
+  - name: reviews
+    description: Reviews and trust scoring
+  - name: payments
+    description: Payment and escrow operations
+  - name: marketplace
+    description: Marketplace discovery
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +40,517 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # AUTH
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterInput"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Validation error
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login and get session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout current session
+      responses:
+        "200":
+          description: Logged out
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get currently authenticated user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+
+  # VENDORS
+  /vendors:
+    get:
+      operationId: listVendors
+      tags: [vendors]
+      summary: List all vendor profiles ordered by trust score descending
+      responses:
+        "200":
+          description: List of vendors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VendorProfile"
+
+  /vendors/{id}:
+    get:
+      operationId: getVendor
+      tags: [vendors]
+      summary: Get vendor profile by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Vendor profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VendorProfile"
+        "404":
+          description: Not found
+
+  /vendors/me:
+    get:
+      operationId: getMyVendorProfile
+      tags: [vendors]
+      summary: Get the current user's vendor profile
+      responses:
+        "200":
+          description: Vendor profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VendorProfile"
+        "404":
+          description: No vendor profile
+
+    put:
+      operationId: upsertVendorProfile
+      tags: [vendors]
+      summary: Create or update the current user's vendor profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VendorProfileInput"
+      responses:
+        "200":
+          description: Updated vendor profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VendorProfile"
+
+  # SERVICES
+  /services:
+    get:
+      operationId: listServices
+      tags: [services]
+      summary: List all services ordered by vendor trust score descending
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of services
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Service"
+
+    post:
+      operationId: createService
+      tags: [services]
+      summary: Create a new service listing (vendor only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceInput"
+      responses:
+        "201":
+          description: Created service
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+
+  /services/{id}:
+    get:
+      operationId: getService
+      tags: [services]
+      summary: Get service by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Service
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "404":
+          description: Not found
+
+    patch:
+      operationId: updateService
+      tags: [services]
+      summary: Update a service (vendor owner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceUpdate"
+      responses:
+        "200":
+          description: Updated service
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+
+    delete:
+      operationId: deleteService
+      tags: [services]
+      summary: Delete a service (vendor owner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /services/my:
+    get:
+      operationId: listMyServices
+      tags: [services]
+      summary: Get all services by the current vendor
+      responses:
+        "200":
+          description: List of services
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Service"
+
+  # JOBS
+  /jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: List jobs for current user (client or vendor)
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [client, vendor]
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Book a service (creates a job)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobInput"
+      responses:
+        "201":
+          description: Created job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get job by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          description: Not found
+
+    patch:
+      operationId: updateJobStatus
+      tags: [jobs]
+      summary: Update job status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobStatusUpdate"
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  /jobs/{id}/complete:
+    post:
+      operationId: completeJob
+      tags: [jobs]
+      summary: Mark job as completed and trigger fund disbursement (student only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job completed and funds disbursed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  # REVIEWS
+  /reviews:
+    post:
+      operationId: createReview
+      tags: [reviews]
+      summary: Submit a review for a completed job (triggers AI trust scoring)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewInput"
+      responses:
+        "201":
+          description: Review created and trust score updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+
+  /reviews/vendor/{vendorId}:
+    get:
+      operationId: listVendorReviews
+      tags: [reviews]
+      summary: List all reviews for a vendor
+      parameters:
+        - name: vendorId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Review"
+
+  # PAYMENTS
+  /payments/initiate:
+    post:
+      operationId: initiatePayment
+      tags: [payments]
+      summary: Generate payment link for a job (moves to Pending)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentInitiateInput"
+      responses:
+        "200":
+          description: Payment link generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentLinkResponse"
+
+  /payments/webhook:
+    post:
+      operationId: paymentWebhook
+      tags: [payments]
+      summary: Squad payment webhook - verifies and updates job to Escrow
+      responses:
+        "200":
+          description: Webhook processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookResponse"
+
+  /payments/transactions:
+    get:
+      operationId: listTransactions
+      tags: [payments]
+      summary: List transactions for current user
+      responses:
+        "200":
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  # MARKETPLACE / DASHBOARD AGGREGATES
+  /marketplace/featured:
+    get:
+      operationId: getFeaturedVendors
+      tags: [marketplace]
+      summary: Top vendors by trust score with their best service
+      responses:
+        "200":
+          description: Featured vendors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FeaturedVendor"
+
+  /marketplace/stats:
+    get:
+      operationId: getMarketplaceStats
+      tags: [marketplace]
+      summary: Platform-wide stats (total vendors, services, jobs completed, avg trust score)
+      responses:
+        "200":
+          description: Marketplace statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketplaceStats"
+
+  /dashboard/vendor:
+    get:
+      operationId: getVendorDashboard
+      tags: [marketplace]
+      summary: Vendor dashboard summary (trust score, escrow jobs, completed, earnings)
+      responses:
+        "200":
+          description: Vendor dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VendorDashboard"
+
+  /dashboard/student:
+    get:
+      operationId: getStudentDashboard
+      tags: [marketplace]
+      summary: Student dashboard summary (active jobs, completed jobs, total spent)
+      responses:
+        "200":
+          description: Student dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudentDashboard"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +561,347 @@ components:
       required:
         - status
 
+    # AUTH
+    RegisterInput:
+      type: object
+      required: [name, email, password, role]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+        role:
+          type: string
+          enum: [student, vendor]
+
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+
+    AuthResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+
+    User:
+      type: object
+      required: [id, name, email, role, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [student, vendor]
+        createdAt:
+          type: string
+          format: date-time
+
+    # VENDOR
+    VendorProfile:
+      type: object
+      required: [id, userId, bio, trustScore, isVerified, createdAt]
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        userName:
+          type: ["string", "null"]
+        userEmail:
+          type: ["string", "null"]
+        bio:
+          type: string
+        trustScore:
+          type: number
+          format: float
+        squadSubaccountId:
+          type: ["string", "null"]
+        isVerified:
+          type: boolean
+        totalReviews:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    VendorProfileInput:
+      type: object
+      required: [bio]
+      properties:
+        bio:
+          type: string
+        squadSubaccountId:
+          type: string
+
+    # SERVICES
+    Service:
+      type: object
+      required: [id, vendorId, title, description, price, category, createdAt]
+      properties:
+        id:
+          type: integer
+        vendorId:
+          type: integer
+        vendorTrustScore:
+          type: ["number", "null"]
+        vendorName:
+          type: ["string", "null"]
+        title:
+          type: string
+        description:
+          type: string
+        price:
+          type: number
+          format: float
+        category:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ServiceInput:
+      type: object
+      required: [title, description, price, category]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        price:
+          type: number
+          format: float
+        category:
+          type: string
+
+    ServiceUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        price:
+          type: number
+          format: float
+        category:
+          type: string
+
+    # JOBS
+    Job:
+      type: object
+      required: [id, clientId, serviceId, status, createdAt]
+      properties:
+        id:
+          type: integer
+        clientId:
+          type: integer
+        serviceId:
+          type: integer
+        serviceName:
+          type: ["string", "null"]
+        vendorName:
+          type: ["string", "null"]
+        vendorId:
+          type: ["integer", "null"]
+        clientName:
+          type: ["string", "null"]
+        amount:
+          type: ["number", "null"]
+        status:
+          type: string
+          enum: [pending, escrow, completed, disputed]
+        hasReview:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    JobInput:
+      type: object
+      required: [serviceId]
+      properties:
+        serviceId:
+          type: integer
+
+    JobStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [pending, escrow, completed, disputed]
+
+    # REVIEWS
+    Review:
+      type: object
+      required: [id, jobId, rating, comment, sentimentScore, createdAt]
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+        sentimentScore:
+          type: number
+          format: float
+        isFlagged:
+          type: boolean
+        reviewerName:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    ReviewInput:
+      type: object
+      required: [jobId, rating, comment]
+      properties:
+        jobId:
+          type: integer
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+
+    # PAYMENTS
+    PaymentInitiateInput:
+      type: object
+      required: [jobId]
+      properties:
+        jobId:
+          type: integer
+
+    PaymentLinkResponse:
+      type: object
+      required: [paymentUrl, reference]
+      properties:
+        paymentUrl:
+          type: string
+        reference:
+          type: string
+        message:
+          type: ["string", "null"]
+
+    WebhookResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+        message:
+          type: ["string", "null"]
+
+    Transaction:
+      type: object
+      required: [id, jobId, squadReference, amount, status, createdAt]
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        squadReference:
+          type: string
+        amount:
+          type: number
+          format: float
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    # MARKETPLACE
+    FeaturedVendor:
+      type: object
+      required: [vendorId, vendorName, trustScore, bio, topServiceTitle, topServicePrice]
+      properties:
+        vendorId:
+          type: integer
+        vendorName:
+          type: string
+        trustScore:
+          type: number
+        bio:
+          type: string
+        isVerified:
+          type: boolean
+        topServiceTitle:
+          type: string
+        topServicePrice:
+          type: number
+        topServiceCategory:
+          type: string
+        totalReviews:
+          type: integer
+
+    MarketplaceStats:
+      type: object
+      required: [totalVendors, totalServices, totalCompletedJobs, averageTrustScore, totalStudents]
+      properties:
+        totalVendors:
+          type: integer
+        totalServices:
+          type: integer
+        totalCompletedJobs:
+          type: integer
+        averageTrustScore:
+          type: number
+        totalStudents:
+          type: integer
+
+    VendorDashboard:
+      type: object
+      required: [trustScore, escrowJobs, completedJobs, totalEarnings, recentReviews, pendingJobs]
+      properties:
+        trustScore:
+          type: number
+        escrowJobs:
+          type: integer
+        completedJobs:
+          type: integer
+        pendingJobs:
+          type: integer
+        totalEarnings:
+          type: number
+        recentReviews:
+          type: array
+          items:
+            $ref: "#/components/schemas/Review"
+
+    StudentDashboard:
+      type: object
+      required: [activeJobs, completedJobs, totalSpent, recentJobs]
+      properties:
+        activeJobs:
+          type: integer
+        completedJobs:
+          type: integer
+        totalSpent:
+          type: number
+        recentJobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Job"

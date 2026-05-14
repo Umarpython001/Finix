@@ -1,0 +1,55 @@
+Act as a Senior Django Developer. We are building "SquadTrust," a campus service marketplace that connects students with informal vendors. The core features are an AI-powered Trust Scoring system and an escrow payment flow using the Squad API.
+
+TECH STACK:
+- Backend: Django 5.x
+- Database: PostgreSQL (via Supabase)
+- AI Logic: TextBlob (for sentiment analysis)
+- Env Management: python-dotenv
+
+EXECUTION RULES:
+Do not build this all at once. Execute this plan step-by-step. After completing each phase, pause, report your progress, and ask for my approval before moving to the next phase.
+
+--- PHASE 1: PROJECT SETUP & DATABASE ARCHITECTURE ---
+1. Initialize a Django project named `squadtrust_core`.
+2. Create three Django apps: `accounts`, `marketplace`, and `payments`.
+3. Configure `settings.py` to use `dj-database-url` for the PostgreSQL connection (expect a DATABASE_URL env var from Supabase).
+4. Build the following Database Schema (Models):
+   - Accounts App:
+     - `User` (AbstractUser): Add a `role` choice field ('Student' or 'Vendor').
+     - `VendorProfile`: OneToOne with User. Fields: `bio`, `trust_score` (Float, default 5.0), `squad_subaccount_id` (String), `is_verified` (Boolean).
+   - Marketplace App:
+     - `Service`: Fields: `vendor` (FK to VendorProfile), `title`, `description`, `price`.
+     - `Job`: Fields: `client` (FK to User), `service` (FK to Service), `status` (Choices: Pending, Escrow, Completed, Disputed), `created_at`.
+     - `Review`: Fields: `job` (OneToOne), `rating` (Integer 1-5), `comment` (Text), `sentiment_score` (Float).
+   - Payments App:
+     - `Transaction`: Fields: `job` (FK to Job), `squad_reference` (String), `amount` (Decimal), `status` (String).
+Also, Create a superuser automatically using environment variables
+
+--- PHASE 2: THE AI "TRUST ENGINE" ---
+1. In the `marketplace` app, create a `services.py` file.
+2. Write a Python function `analyze_and_update_trust(review_instance)`.
+3. Logic: 
+   - Use the `TextBlob` library to calculate the sentiment polarity of the `review.comment`. Save this to `review.sentiment_score` (range -1.0 to +1.0).
+   - Calculate the new Trust Score: Factor in the numerical rating (60% weight) and the sentiment score (40% weight). 
+   - Add anomaly detection: If `review.sentiment_score` is highly negative (<-0.5) but the star rating is 5, flag it as suspicious and do not increase the Trust Score.
+   - Update and save the `vendor.trust_score`.
+4. Trigger this function automatically via a Django Signal (`post_save` on the Review model).
+In Phase 2, when setting up TextBlob, ensure you include a command to download the 'punkt' and 'brown' NLTK datasets in the setup script or main entry point.
+
+--- PHASE 3: SQUAD API ESCROW INTEGRATION ---
+1. In the `payments` app, create a `squad_api.py` utility file. Do NOT hardcode API keys; use `os.getenv('SQUAD_SECRET_KEY')`.
+2. Build two utility functions:
+   - `generate_payment_link(job_id, amount, email)`: Calls Squad's API to initiate a transaction.
+   - `disburse_funds(vendor_subaccount, amount)`: Calls Squad's Transfer API.
+3. Build the Payment Endpoints (`views.py`):
+   - A view to checkout/initiate payment (changes Job status to 'Pending').
+   - A webhook listener `@csrf_exempt` at `/payments/webhook/`. It must listen for Squad's successful payment payload, verify it, and update the associated Job status to 'Escrow'.
+   - A view for "Confirm Job Completion" (Student only). When triggered, it updates the Job status to 'Completed' and calls the `disburse_funds` function.
+
+--- PHASE 4: VIEWS & TEMPLATES (VIBE & DISCOVERY) ---
+1. Create a minimal Bootstrap-styled frontend using Django Templates.
+2. Home Page: List all `Service` objects, but strictly order them by `vendor__trust_score` descending (`-vendor__trust_score`). This is the "AI-Ranked Discovery."
+3. Vendor Dashboard: Shows their current Trust Score, active Escrow jobs, and completed jobs.
+4. Student Dashboard: Shows their hired jobs and a button to "Mark as Completed & Leave Review".
+
+Please begin Phase 1. Let me know when the models are written and ready for migrations.
