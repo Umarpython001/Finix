@@ -8,11 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Banknote } from "lucide-react";
 
 const setupSchema = z.object({
   bio: z.string().min(10, "Please write at least 10 characters"),
-  squadSubaccountId: z.string().optional(),
+  bankAccountNumber: z.string().regex(/^\d{10}$/, "Must be a 10-digit account number").optional().or(z.literal("")),
+  bankCode: z.string().min(3, "Enter a valid bank code").optional().or(z.literal("")),
 });
 
 type SetupForm = z.infer<typeof setupSchema>;
@@ -23,23 +24,41 @@ export default function VendorSetupPage() {
 
   const form = useForm<SetupForm>({
     resolver: zodResolver(setupSchema),
-    defaultValues: { bio: "", squadSubaccountId: "" },
+    defaultValues: { bio: "", bankAccountNumber: "", bankCode: "" },
   });
 
   const upsert = useUpsertVendorProfile({
     mutation: {
       onSuccess: () => {
-        toast({ title: "Profile setup complete!", description: "Welcome to SquadTrust." });
+        toast({
+          title: "Payout account connected successfully",
+          description: "Your profile is set up and ready to receive payments.",
+        });
         setLocation("/dashboard/vendor");
       },
-      onError: () => {
-        toast({ title: "Could not save profile", variant: "destructive" });
+      onError: (err: unknown) => {
+        const message =
+          err &&
+          typeof err === "object" &&
+          "data" in err &&
+          err.data &&
+          typeof err.data === "object" &&
+          "error" in err.data
+            ? String((err.data as { error: string }).error)
+            : "Could not save profile. Check your bank details and try again.";
+        toast({ title: "Setup failed", description: message, variant: "destructive" });
       },
     },
   });
 
   function onSubmit(values: SetupForm) {
-    upsert.mutate({ data: { bio: values.bio, squadSubaccountId: values.squadSubaccountId || undefined } });
+    upsert.mutate({
+      data: {
+        bio: values.bio,
+        bankAccountNumber: values.bankAccountNumber || undefined,
+        bankCode: values.bankCode || undefined,
+      },
+    });
   }
 
   return (
@@ -51,7 +70,7 @@ export default function VendorSetupPage() {
             <span className="text-2xl font-bold tracking-tight">SquadTrust</span>
           </div>
           <h1 className="text-xl font-bold mb-1">Set Up Your Vendor Profile</h1>
-          <p className="text-muted-foreground text-sm">Tell students what you offer</p>
+          <p className="text-muted-foreground text-sm">Tell students what you offer and connect your payout account</p>
         </div>
 
         <div className="bg-card border border-border rounded-xl p-6">
@@ -75,21 +94,59 @@ export default function VendorSetupPage() {
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="squadSubaccountId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Squad Subaccount ID (optional)</FormLabel>
-                    <FormControl>
-                      <Input data-testid="input-squad-id" placeholder="For receiving payments" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <Button data-testid="button-save-profile" type="submit" className="w-full" disabled={upsert.isPending}>
-                {upsert.isPending ? "Saving..." : "Complete Setup"}
+
+              <div className="border border-border rounded-lg p-4 space-y-4 bg-muted/30">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  <Banknote className="w-4 h-4 text-primary" />
+                  <span>Payout Account (optional — required to receive payments)</span>
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="bankAccountNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Bank Account Number</FormLabel>
+                      <FormControl>
+                        <Input
+                          data-testid="input-bank-account-number"
+                          placeholder="0123456789"
+                          maxLength={10}
+                          inputMode="numeric"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="bankCode"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Bank Code</FormLabel>
+                      <FormControl>
+                        <Input
+                          data-testid="input-bank-code"
+                          placeholder="e.g. 058 (GTBank), 011 (FirstBank), 033 (UBA)"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <Button
+                data-testid="button-save-profile"
+                type="submit"
+                className="w-full"
+                disabled={upsert.isPending}
+              >
+                {upsert.isPending ? "Connecting account..." : "Complete Setup"}
               </Button>
             </form>
           </Form>

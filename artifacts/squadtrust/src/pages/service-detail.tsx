@@ -1,3 +1,4 @@
+import { useState, useEffect, useRef } from "react";
 import { useRoute, useLocation } from "wouter";
 import {
   useGetService,
@@ -5,9 +6,11 @@ import {
   useListVendorReviews,
   useCreateJob,
   useInitiatePayment,
+  useGetJob,
   getGetServiceQueryKey,
   getGetVendorQueryKey,
   getListVendorReviewsQueryKey,
+  getGetJobQueryKey,
 } from "@workspace/api-client-react";
 import { TrustScore } from "@/components/trust-score";
 import { Button } from "@/components/ui/button";
@@ -16,8 +19,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ShieldCheck, ExternalLink } from "lucide-react";
+import { ArrowLeft, ShieldCheck, ExternalLink, CheckCircle2 } from "lucide-react";
 import { SentimentBadge } from "@/components/sentiment-badge";
+
+const POLL_INTERVAL_MS = 3000;
+const POLL_MAX_MS = 120_000;
 
 export default function ServiceDetailPage() {
   const [, setLocation] = useLocation();
@@ -26,6 +32,11 @@ export default function ServiceDetailPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  const [pollingJobId, setPollingJobId] = useState<number | null>(null);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const pollStartRef = useRef<number | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const { data: service, isLoading } = useGetService(id, {
     query: { enabled: !!id, queryKey: getGetServiceQueryKey(id) },
@@ -41,11 +52,56 @@ export default function ServiceDetailPage() {
     query: { enabled: !!service?.vendorId, queryKey: getListVendorReviewsQueryKey(vendorId) },
   });
 
+  const { data: polledJob } = useGetJob(pollingJobId ?? 0, {
+    query: {
+      enabled: pollingJobId !== null && !paymentConfirmed,
+      queryKey: getGetJobQueryKey(pollingJobId ?? 0),
+      refetchInterval: pollingJobId !== null && !paymentConfirmed ? POLL_INTERVAL_MS : false,
+    },
+  });
+
+  useEffect(() => {
+    if (!polledJob || paymentConfirmed) return;
+
+    if (polledJob.status === "escrow") {
+      setPaymentConfirmed(true);
+      setPollingJobId(null);
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+      return;
+    }
+
+    if (pollStartRef.current === null) {
+      pollStartRef.current = Date.now();
+    } else if (Date.now() - pollStartRef.current > POLL_MAX_MS) {
+      setPollingJobId(null);
+      toast({
+        title: "Payment not yet confirmed",
+        description: "Check your student dashboard to see the updated status.",
+      });
+    }
+  }, [polledJob, paymentConfirmed, toast]);
+
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+    };
+  }, []);
+
   const createJob = useCreateJob({
     mutation: {
       onSuccess: (job) => {
         queryClient.invalidateQueries({ queryKey: getGetServiceQueryKey(id) });
-        initiatePayment.mutate({ data: { jobId: job.id } });
+        initiatePayment.mutate({ data: { jobId: job.id } }, {
+          onSuccess: (res) => {
+            toast({ title: "Payment link ready", description: "Opening payment page in a new tab..." });
+            if (res.paymentUrl) window.open(res.paymentUrl, "_blank");
+            pollStartRef.current = Date.now();
+            setPollingJobId(job.id);
+          },
+          onError: () => {
+            toast({ title: "Payment initiation failed", variant: "destructive" });
+          },
+        });
       },
       onError: () => {
         toast({ title: "Could not book service", variant: "destructive" });
@@ -53,18 +109,7 @@ export default function ServiceDetailPage() {
     },
   });
 
-  const initiatePayment = useInitiatePayment({
-    mutation: {
-      onSuccess: (res) => {
-        toast({ title: "Payment link ready", description: "Opening payment page..." });
-        if (res.paymentUrl) window.open(res.paymentUrl, "_blank");
-        setLocation("/dashboard/student");
-      },
-      onError: () => {
-        toast({ title: "Payment initiation failed", variant: "destructive" });
-      },
-    },
-  });
+  const initiatePayment = useInitiatePayment();
 
   function handleBook() {
     if (!user) { setLocation("/login"); return; }
@@ -87,6 +132,8 @@ export default function ServiceDetailPage() {
 
   if (!service) return <div className="p-8 text-center text-muted-foreground">Service not found</div>;
 
+  const isBooking = createJob.isPending || initiatePayment.isPending;
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card/80 backdrop-blur-sm sticky top-0 z-10">
@@ -99,6 +146,23 @@ export default function ServiceDetailPage() {
       </header>
 
       <div className="max-w-3xl mx-auto px-4 py-8">
+
+        {paymentConfirmed && (
+          <div className="flex items-center gap-3 bg-green-50 border border-green-200 text-green-800 rounded-xl px-4 py-3 mb-6 dark:bg-green-950/30 dark:border-green-900 dark:text-green-300">
+            <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+            <p className="text-sm font-medium">
+              Payment confirmed! The vendor has been notified to begin work.
+            </p>
+          </div>
+        )}
+
+        {pollingJobId !== null && !paymentConfirmed && (
+          <div className="flex items-center gap-3 bg-blue-50 border border-blue-200 text-blue-800 rounded-xl px-4 py-3 mb-6 dark:bg-blue-950/30 dark:border-blue-900 dark:text-blue-300">
+            <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin flex-shrink-0" />
+            <p className="text-sm">Waiting for payment confirmation...</p>
+          </div>
+        )}
+
         <div className="bg-card border border-border rounded-xl p-6 mb-6">
           <div className="flex items-start justify-between mb-4">
             <Badge variant="secondary">{service.category}</Badge>
@@ -116,9 +180,9 @@ export default function ServiceDetailPage() {
               data-testid="button-book"
               size="lg"
               onClick={handleBook}
-              disabled={createJob.isPending || initiatePayment.isPending}
+              disabled={isBooking || paymentConfirmed || pollingJobId !== null}
             >
-              {createJob.isPending || initiatePayment.isPending ? "Booking..." : "Book Now"}
+              {isBooking ? "Booking..." : paymentConfirmed ? "Booked" : "Book Now"}
             </Button>
           </div>
         </div>

@@ -113,7 +113,14 @@ export const GetMyVendorProfileResponse = zod.object({
  */
 export const UpsertVendorProfileBody = zod.object({
   bio: zod.string(),
-  squadSubaccountId: zod.string().optional(),
+  bankAccountNumber: zod
+    .string()
+    .optional()
+    .describe("10-digit bank account number for receiving payouts"),
+  bankCode: zod
+    .string()
+    .optional()
+    .describe("Bank code for the vendor's bank (e.g. 058 for GTBank)"),
 });
 
 export const UpsertVendorProfileResponse = zod.object({

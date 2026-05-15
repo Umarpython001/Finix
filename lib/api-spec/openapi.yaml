@@ -646,8 +646,12 @@ components:
       properties:
         bio:
           type: string
-        squadSubaccountId:
+        bankAccountNumber:
           type: string
+          description: 10-digit bank account number for receiving payouts
+        bankCode:
+          type: string
+          description: Bank code for the vendor's bank (e.g. 058 for GTBank)
 
     # SERVICES
     Service:

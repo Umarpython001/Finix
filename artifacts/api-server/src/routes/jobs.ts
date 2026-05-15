@@ -6,6 +6,7 @@ import {
   vendorProfilesTable,
   usersTable,
   reviewsTable,
+  transactionsTable,
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { CreateJobBody, UpdateJobStatusBody } from "@workspace/api-zod";
@@ -194,6 +195,11 @@ router.post("/:id/complete", async (req, res) => {
     return;
   }
 
+  if (job.status !== "escrow") {
+    res.status(400).json({ error: "Job must be in escrow before it can be completed" });
+    return;
+  }
+
   const [service] = await db
     .select()
     .from(servicesTable)
@@ -204,11 +210,16 @@ router.post("/:id/complete", async (req, res) => {
     .from(vendorProfilesTable)
     .where(eq(vendorProfilesTable.id, service?.vendorId ?? 0));
 
-  if (vendor?.squadSubaccountId && job.amount) {
-    const disbursed = await disburseFunds(vendor.squadSubaccountId, job.amount);
-    if (!disbursed) {
-      logger.error({ jobId: id }, "Fund disbursement failed");
-    }
+  if (!vendor?.squadSubaccountId) {
+    res.status(400).json({ error: "Vendor has not set up their payout account" });
+    return;
+  }
+
+  const disbursed = await disburseFunds(vendor.squadSubaccountId, job.amount ?? 0);
+  if (!disbursed) {
+    logger.error({ jobId: id }, "Fund disbursement failed");
+    res.status(502).json({ error: "Payment disbursement failed. Please try again." });
+    return;
   }
 
   const [updated] = await db
@@ -216,6 +227,20 @@ router.post("/:id/complete", async (req, res) => {
     .set({ status: "completed" })
     .where(eq(jobsTable.id, id))
     .returning();
+
+  const allTransactions = await db
+    .select()
+    .from(transactionsTable)
+    .where(eq(transactionsTable.jobId, id));
+
+  if (allTransactions.length > 0) {
+    await db
+      .update(transactionsTable)
+      .set({ status: "disbursed" })
+      .where(eq(transactionsTable.jobId, id));
+  }
+
+  logger.info({ jobId: id, vendorSubaccount: vendor.squadSubaccountId }, "Funds disbursed — job completed");
 
   res.json(await enrichJob(updated));
 });

@@ -8,5 +8,8 @@
 
 export interface VendorProfileInput {
   bio: string;
-  squadSubaccountId?: string;
+  /** 10-digit bank account number for receiving payouts */
+  bankAccountNumber?: string;
+  /** Bank code for the vendor's bank (e.g. 058 for GTBank) */
+  bankCode?: string;
 }

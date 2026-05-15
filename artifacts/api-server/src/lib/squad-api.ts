@@ -1,27 +1,27 @@
 import { logger } from "./logger";
 
-const SQUAD_SECRET_KEY = process.env.SQUAD_SECRET_KEY;
 const SQUAD_BASE_URL = "https://sandbox-api-d.squadco.com";
+
+function getSecretKey(): string {
+  const key = process.env.SQUAD_SECRET_KEY;
+  if (!key) {
+    throw new Error("SQUAD_SECRET_KEY is not set. Cannot process payments.");
+  }
+  return key;
+}
 
 export async function generatePaymentLink(
   jobId: number,
   amount: number,
   email: string
 ): Promise<{ paymentUrl: string; reference: string }> {
+  const key = getSecretKey();
   const reference = `squadtrust-job-${jobId}-${Date.now()}`;
-
-  if (!SQUAD_SECRET_KEY) {
-    logger.warn("SQUAD_SECRET_KEY not set — using mock payment link");
-    return {
-      paymentUrl: `https://checkout.squadco.com/mock?ref=${reference}`,
-      reference,
-    };
-  }
 
   const response = await fetch(`${SQUAD_BASE_URL}/transaction/initiate`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${SQUAD_SECRET_KEY}`,
+      Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -36,7 +36,7 @@ export async function generatePaymentLink(
   if (!response.ok) {
     const err = await response.text();
     logger.error({ err, jobId }, "Squad payment initiation failed");
-    throw new Error("Failed to initiate payment with Squad");
+    throw new Error(`Failed to initiate payment with Squad: ${err}`);
   }
 
   const data = (await response.json()) as {
@@ -53,20 +53,18 @@ export async function disburseFunds(
   vendorSubaccount: string,
   amount: number
 ): Promise<boolean> {
-  if (!SQUAD_SECRET_KEY) {
-    logger.warn("SQUAD_SECRET_KEY not set — mock disbursement");
-    return true;
-  }
+  const key = getSecretKey();
 
   const response = await fetch(`${SQUAD_BASE_URL}/payout/transfer`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${SQUAD_SECRET_KEY}`,
+      Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      subaccount_id: vendorSubaccount,
+      account_number: vendorSubaccount,
       amount: Math.round(amount * 100),
+      currency_id: "NGN",
     }),
   });
 
@@ -77,4 +75,45 @@ export async function disburseFunds(
   }
 
   return true;
+}
+
+export async function createSubaccount(
+  displayName: string,
+  email: string,
+  bankAccountNumber: string,
+  bankCode: string
+): Promise<string> {
+  const key = getSecretKey();
+
+  const response = await fetch(`${SQUAD_BASE_URL}/sub_users`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      display_name: displayName,
+      account_name: displayName,
+      email,
+      bank_account_number: bankAccountNumber,
+      bank_code: bankCode,
+    }),
+  });
+
+  if (!response.ok) {
+    const err = await response.text();
+    logger.error({ err }, "Squad subaccount creation failed");
+    throw new Error(`Failed to create Squad subaccount: ${err}`);
+  }
+
+  const data = (await response.json()) as {
+    data?: { sub_merchant_id?: string };
+  };
+
+  const subaccountId = data.data?.sub_merchant_id;
+  if (!subaccountId) {
+    throw new Error("Squad subaccount creation did not return a valid ID");
+  }
+
+  return subaccountId;
 }

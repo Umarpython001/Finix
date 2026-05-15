@@ -1,0 +1,29 @@
+We need to finalize the Squad payment integration end-to-end. Here is exactly what needs to be done:
+1. Fix artifacts/api-server/src/lib/squad-api.ts
+
+generatePaymentLink() must use process.env.SQUAD_SECRET_KEY in the Authorization header as Bearer ${process.env.SQUAD_SECRET_KEY}. Confirm it calls POST https://sandbox-api-d.squadco.com/transaction/initiate with amount in kobo (multiply naira by 100), email, currency: "NGN", and initiate_type: "inline"
+disburseFunds() must call POST https://sandbox-api-d.squadco.com/payout/transfer with the vendor's squad_subaccount_id as the account_number, amount in kobo, and currency_id: "NGN"
+Remove ALL mock mode fallbacks. If SQUAD_SECRET_KEY is missing, throw a clear error instead of silently returning fake data
+
+2. Fix artifacts/api-server/src/routes/payments.ts
+
+POST /api/payments/webhook: Squad sends a charge_completed event. When received, find the transaction by squad_reference (from body.data.transaction_ref), update its status to "success", and update the corresponding job's status from "pending" to "escrow". Log the full webhook body for debugging
+POST /api/payments/initiate: After generating the payment link, save the squad_reference and job amount to the transactions table immediately with status "pending"
+
+3. Fix artifacts/api-server/src/routes/jobs.ts
+
+POST /api/jobs/:id/complete: Before calling disburseFunds(), check that the job status is "escrow" (not just any status). Fetch the vendor's squad_subaccount_id from vendor_profiles. If squad_subaccount_id is null, return a clear error: "Vendor has not set up their payout account". After successful disbursement, update job status to "completed" and transaction status to "disbursed"
+
+4. Fix artifacts/api-server/src/routes/vendors.ts
+
+PUT /api/vendors/me: Accept a bank_account_number and bank_code field in the request body. Call POST https://sandbox-api-d.squadco.com/sub_users to create a Squad subaccount for the vendor using their name, email, bank_account_number, and bank_code. Save the returned subaccount ID to vendor_profiles.squad_subaccount_id
+
+5. Fix artifacts/squadtrust/src/pages/vendor-setup.tsx
+
+Replace the manual Squad subaccount ID text field with two new fields: Bank Account Number (10-digit input) and Bank Code (dropdown or text input). On save, the backend will auto-create the subaccount. Show a success message: "Payout account connected successfully"
+
+6. Fix artifacts/squadtrust/src/pages/service-detail.tsx
+
+After the Squad payment link opens in a new tab, poll GET /api/jobs/:id every 3 seconds for up to 2 minutes. When job status changes to "escrow", stop polling and show a green banner: "Payment confirmed! The vendor has been notified to begin work."
+
+After making all changes, confirm: (a) no mock mode exists anywhere, (b) the webhook route correctly updates job status to escrow, (c) vendor payout requires a real subaccount ID.

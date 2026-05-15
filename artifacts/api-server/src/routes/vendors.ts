@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { usersTable, vendorProfilesTable, reviewsTable, jobsTable, servicesTable } from "@workspace/db";
-import { eq, desc, count, sql } from "drizzle-orm";
+import { eq, desc, count } from "drizzle-orm";
 import { UpsertVendorProfileBody } from "@workspace/api-zod";
+import { createSubaccount } from "../lib/squad-api";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
@@ -89,6 +91,29 @@ router.put("/me", async (req, res) => {
     return;
   }
 
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+
+  let squadSubaccountId: string | null = null;
+
+  if (parsed.data.bankAccountNumber && parsed.data.bankCode) {
+    try {
+      squadSubaccountId = await createSubaccount(
+        user.name,
+        user.email,
+        parsed.data.bankAccountNumber,
+        parsed.data.bankCode
+      );
+      logger.info({ userId, squadSubaccountId }, "Squad subaccount created for vendor");
+    } catch (err) {
+      logger.error({ err, userId }, "Failed to create Squad subaccount");
+      res.status(502).json({ error: "Could not connect payout account. Check your bank details and try again." });
+      return;
+    }
+  }
+
   const existing = await db
     .select()
     .from(vendorProfilesTable)
@@ -96,21 +121,34 @@ router.put("/me", async (req, res) => {
 
   let vendor;
   if (existing.length > 0) {
+    const updateData: { bio: string; squadSubaccountId?: string | null } = {
+      bio: parsed.data.bio,
+    };
+    if (squadSubaccountId !== null) {
+      updateData.squadSubaccountId = squadSubaccountId;
+    }
     [vendor] = await db
       .update(vendorProfilesTable)
-      .set({ bio: parsed.data.bio, squadSubaccountId: parsed.data.squadSubaccountId ?? null })
+      .set(updateData)
       .where(eq(vendorProfilesTable.userId, userId))
       .returning();
   } else {
     [vendor] = await db
       .insert(vendorProfilesTable)
-      .values({ userId, bio: parsed.data.bio, squadSubaccountId: parsed.data.squadSubaccountId ?? null })
+      .values({
+        userId,
+        bio: parsed.data.bio,
+        squadSubaccountId,
+      })
       .returning();
   }
 
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
-
-  res.json({ ...vendor, userName: user?.name ?? null, userEmail: user?.email ?? null, totalReviews: 0 });
+  res.json({
+    ...vendor,
+    userName: user?.name ?? null,
+    userEmail: user?.email ?? null,
+    totalReviews: 0,
+  });
 });
 
 router.get("/:id", async (req, res) => {

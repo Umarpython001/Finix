@@ -86,7 +86,7 @@ router.post("/webhook", async (req, res) => {
     };
   };
 
-  logger.info({ payload }, "Squad webhook received");
+  logger.info({ payload }, "Squad webhook received — full body");
 
   if (
     payload.event === "charge_completed" &&
@@ -94,23 +94,34 @@ router.post("/webhook", async (req, res) => {
   ) {
     const reference = payload.data.transaction_ref;
 
+    if (!reference) {
+      logger.warn("Webhook missing transaction_ref");
+      res.json({ status: "ok", message: "Missing reference" });
+      return;
+    }
+
     const [transaction] = await db
       .select()
       .from(transactionsTable)
-      .where(eq(transactionsTable.squadReference, reference ?? ""));
+      .where(eq(transactionsTable.squadReference, reference));
 
     if (transaction) {
+      await db
+        .update(transactionsTable)
+        .set({ status: "success" })
+        .where(eq(transactionsTable.id, transaction.id));
+
       await db
         .update(jobsTable)
         .set({ status: "escrow" })
         .where(eq(jobsTable.id, transaction.jobId));
 
-      await db
-        .update(transactionsTable)
-        .set({ status: "completed" })
-        .where(eq(transactionsTable.id, transaction.id));
-
-      logger.info({ jobId: transaction.jobId }, "Job moved to escrow");
+      logger.info(
+        { jobId: transaction.jobId, reference },
+        "Payment confirmed — job moved to escrow"
+      );
+    } else {
+      logger.warn({ reference }, "Webhook received but no matching transaction found");
     }
   }
 
