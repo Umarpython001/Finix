@@ -1,5 +1,5 @@
 # Finix 🛡️
-### AI-Powered Trust & Escrow Marketplace for the African Informal Economy
+### AI-Powered Trust & Escrow Marketplace for the African Informal Economy 
 
 > **"Finix replaces blind trust with AI-backed, payment-verified proof of reliability."**
 
